@@ -502,7 +502,54 @@ with tab_financials:
         st.info("Seasonality chart requires release_date and revenue columns.")
 
 with tab_genres:
-    st.info("Genre risk & language performance insights will be shown here.")
+    # -----------------------------------------------------
+    # Original language breakdown (region proxy)
+    # -----------------------------------------------------
+    st.subheader("Average Revenue by Original Language")
+
+    if {"original_language", "revenue"}.issubset(filtered.columns):
+        min_lang_movies = st.slider(
+            "Minimum movies with revenue per language",
+            min_value=5,
+            max_value=100,
+            value=40,
+            step=5,
+            key="min_lang_movies",
+        )
+        lang_df = (
+            filtered.dropna(subset=["revenue"])
+            .assign(original_language=lambda d: d["original_language"].fillna("unknown"))
+            .groupby("original_language", as_index=False)
+            .agg(
+                average_revenue=("revenue", "mean"),
+                movie_count=("id", "nunique"),
+            )
+        )
+        lang_df = lang_df[lang_df["movie_count"] >= min_lang_movies].sort_values(
+            "average_revenue", ascending=True
+        )
+        if not lang_df.empty:
+            lang_df["language_label"] = lang_df["original_language"].map(
+                lambda c: LANG_NAMES.get(c, c)
+            )
+            fig_lang = px.bar(
+                lang_df,
+                x="average_revenue",
+                y="language_label",
+                orientation="h",
+                hover_data={"movie_count": True, "average_revenue": ":,.0f"},
+                labels={
+                    "average_revenue": "Average revenue (USD)",
+                    "language_label": "Original language",
+                    "movie_count": "Movies",
+                },
+                title="Average revenue by original language (region proxy)",
+            )
+            st.plotly_chart(fig_lang, width="stretch")
+        else:
+            st.info("No languages meet the selected minimum movie count.")
+    else:
+        st.info("Language chart requires original_language and revenue columns.")
 
 with tab_explorer:
     # -----------------------------------------------------
