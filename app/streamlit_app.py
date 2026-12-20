@@ -159,6 +159,19 @@ if "release_year" in filtered.columns and filtered["release_year"].notna().any()
 else:
     st.sidebar.caption("Release-year filter unavailable.")
 
+# Reliable-rating toggle (consistent with SQL queries and static charts).
+if "reliable_rating" in filtered.columns:
+    filtered["reliable_rating"] = (
+        filtered["reliable_rating"].astype(str).str.lower().isin(["true", "1", "yes"])
+    )
+    only_reliable = st.sidebar.toggle(
+        "Reliable ratings only (10+ votes)",
+        value=True,
+        help="Matches SQL and chart rules by excluding ratings with fewer than 10 votes.",
+    )
+    if only_reliable:
+        filtered = filtered[filtered["reliable_rating"]].copy()
+
 # Rating filter.
 if "vote_average" in filtered.columns and filtered["vote_average"].notna().any():
     rating_values = filtered["vote_average"].dropna()
