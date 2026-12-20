@@ -1,6 +1,6 @@
 """P8 - Load the clean CSV files into a SQLite star schema and run the 7 queries.
 
-Run from the project folder:   python src/03_load_sql.py
+Run from the project folder:   python src/02_load_sql.py
 Needs only Python (no pandas):  csv + sqlite3 are built in.
 
 Reads   data/clean/movies_clean.csv, data/clean/movie_genres.csv
@@ -43,7 +43,7 @@ links = read_csv(CLEAN / "movie_genres.csv")
 
 # ---------------------------------------------------------------- 2. dimensions
 con.executemany("INSERT INTO dim_movie VALUES (?, ?)",
-                [(int(r["movie_id"]), r["title"]) for r in movies])
+                [(int(r["id"]), r["title"]) for r in movies])
 
 dates = sorted({r["release_date"] for r in movies if r["release_date"]})
 date_rows = []
@@ -66,10 +66,10 @@ fact = []
 for r in movies:
     date_key = int(r["release_date"][:10].replace("-", "")) if r["release_date"] else 0
     fact.append((
-        int(r["movie_id"]), date_key, lang_key[r["original_language"] or "unknown"],
+        int(r["id"]), date_key, lang_key[r["original_language"] or "unknown"],
         num(r["runtime"], int), num(r["budget"], int), num(r["revenue"], int),
-        num(r["profit"], int), num(r["roi"], float), num(r["rating"], float),
-        int(float(r["votes"])), 1 if r["reliable_rating"] == "True" else 0))
+        num(r["profit_usd"], int), num(r["roi"], float), num(r["vote_average"], float),
+        int(float(r["vote_count"])), 1 if r["reliable_rating"] == "True" else 0))
 con.executemany("INSERT INTO fact_movie_performance VALUES (?,?,?,?,?,?,?,?,?,?,?)", fact)
 
 # ---------------------------------------------------------------- 4. bridge table
