@@ -705,6 +705,20 @@ with tab_explorer:
         width="stretch",
         hide_index=True,
     )
+    if not explorer_df.empty:
+        csv_bytes = (
+            explorer_df[display_columns]
+            .sort_values("release_year", ascending=False, na_position="last")
+            .to_csv(index=False)
+            .encode("utf-8")
+        )
+        st.download_button(
+            label=f"Download filtered movies as CSV ({len(explorer_df):,} rows)",
+            data=csv_bytes,
+            file_name="filtered_movies.csv",
+            mime="text/csv",
+            key="download_filtered_csv",
+        )
 
 st.caption(
     f"Showing {len(filtered):,} filtered movie records. "
