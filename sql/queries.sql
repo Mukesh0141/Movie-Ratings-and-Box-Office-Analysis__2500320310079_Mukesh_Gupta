@@ -94,3 +94,45 @@ JOIN dim_date d ON d.date_key = f.release_date_key
 WHERE d.month IS NOT NULL
 GROUP BY d.month, d.month_name
 ORDER BY avg_revenue_usd DESC;
+
+-- Q8 ROI and flop rate by genre (minimum 100 movies with profit data)
+SELECT g.genre_name,
+       COUNT(DISTINCT f.movie_id)                                              AS movies_with_profit,
+       ROUND(AVG(f.roi), 2)                                                    AS avg_roi,
+       ROUND(100.0 * SUM(CASE WHEN f.profit_usd > 0 THEN 1 ELSE 0 END) / COUNT(*), 1) AS pct_profitable,
+       ROUND(100.0 * SUM(CASE WHEN f.profit_usd < 0 THEN 1 ELSE 0 END) / COUNT(*), 1) AS pct_flop
+FROM fact_movie_performance f
+JOIN bridge_movie_genre b ON b.movie_id = f.movie_id
+JOIN dim_genre g          ON g.genre_key = b.genre_key
+WHERE f.profit_usd IS NOT NULL
+GROUP BY g.genre_name
+HAVING COUNT(DISTINCT f.movie_id) >= 100
+ORDER BY pct_flop DESC;
+
+-- Q9 Box-office performance by original language (region proxy, minimum 40 movies with revenue)
+SELECT l.language_code,
+       COUNT(f.revenue_usd)                                                    AS movies_with_revenue,
+       ROUND(AVG(CASE WHEN f.reliable_rating = 1 THEN f.rating END), 2)        AS avg_rating,
+       ROUND(AVG(f.revenue_usd), 0)                                            AS avg_revenue_usd,
+       SUM(f.revenue_usd)                                                      AS total_revenue_usd
+FROM fact_movie_performance f
+JOIN dim_language l ON l.language_key = f.language_key
+WHERE f.revenue_usd IS NOT NULL
+GROUP BY l.language_code
+HAVING COUNT(f.revenue_usd) >= 40
+ORDER BY avg_revenue_usd DESC;
+
+-- Q10 Runtime bands vs. rating and revenue
+SELECT CASE WHEN runtime_min <  80  THEN '1) under 80 min'
+            WHEN runtime_min < 100  THEN '2) 80 to 99 min'
+            WHEN runtime_min < 120  THEN '3) 100 to 119 min'
+            WHEN runtime_min < 150  THEN '4) 120 to 149 min'
+            ELSE                         '5) 150 min and above' END AS runtime_band,
+       COUNT(*)                                                         AS movies,
+       ROUND(AVG(CASE WHEN reliable_rating = 1 THEN rating END), 2)     AS avg_rating,
+       COUNT(revenue_usd)                                               AS movies_with_revenue,
+       ROUND(AVG(revenue_usd), 0)                                       AS avg_revenue_usd
+FROM fact_movie_performance
+WHERE runtime_min IS NOT NULL
+GROUP BY 1
+ORDER BY 1;

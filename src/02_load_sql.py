@@ -1,4 +1,4 @@
-"""P8 - Load the clean CSV files into a SQLite star schema and run the 7 queries.
+"""P8 - Load the clean CSV files into a SQLite star schema and run the SQL queries.
 
 Run from the project folder:   python src/02_load_sql.py
 Needs only Python (no pandas):  csv + sqlite3 are built in.
@@ -92,7 +92,7 @@ fk_errors = con.execute("PRAGMA foreign_key_check").fetchall()
 print(f"  {'PASS' if not fk_errors else 'FAIL'}  foreign keys: {len(fk_errors)} violations")
 assert ok and not fk_errors, "Load check failed - see FAIL lines above"
 
-# ---------------------------------------------------------------- 6. run the 7 queries and save results
+# ---------------------------------------------------------------- 6. run the SQL queries and save results
 sql_text = (ROOT / "sql" / "queries.sql").read_text(encoding="utf-8")
 parts = re.split(r"^-- (Q\d+) ", sql_text, flags=re.MULTILINE)   # [header, 'Q1', body, 'Q2', body ...]
 print("\nQUERY RESULTS (saved in reports/sql_results)")

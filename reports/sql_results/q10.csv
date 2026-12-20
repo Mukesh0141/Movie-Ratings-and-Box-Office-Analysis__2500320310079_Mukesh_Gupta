@@ -1,0 +1,6 @@
+runtime_band,movies,avg_rating,movies_with_revenue,avg_revenue_usd
+1) under 80 min,5994,6.47,154,30812413.0
+2) 80 to 99 min,19954,5.84,2616,46591357.0
+3) 100 to 119 min,11727,6.31,2785,62587890.0
+4) 120 to 149 min,4087,6.63,1341,122363670.0
+5) 150 min and above,1476,6.89,315,140073493.0

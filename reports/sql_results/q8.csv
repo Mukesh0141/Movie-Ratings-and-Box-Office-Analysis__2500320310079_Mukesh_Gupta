@@ -1,0 +1,17 @@
+genre_name,movies_with_profit,avg_roi,pct_profitable,pct_flop
+Drama,2543,4.0,65.0,34.8
+History,234,12.36,65.4,34.6
+Mystery,440,41.66,65.7,34.1
+Music,189,4.98,68.3,31.7
+Thriller,1487,5.21,68.5,31.3
+War,201,3.87,70.6,29.4
+Crime,851,3.86,70.3,29.4
+Romance,987,3.82,70.3,29.1
+Comedy,1818,3.83,71.9,28.0
+Action,1401,4.71,71.9,27.8
+Science Fiction,632,4.3,72.2,27.7
+Horror,583,39.67,72.9,26.8
+Fantasy,507,4.98,75.1,24.9
+Adventure,950,5.81,76.1,23.9
+Animation,290,5.8,77.9,22.1
+Family,527,4.42,78.9,21.1
