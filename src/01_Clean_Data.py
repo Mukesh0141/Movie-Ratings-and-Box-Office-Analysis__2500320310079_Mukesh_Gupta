@@ -122,11 +122,12 @@ record("Language missing", "Filled with 'unknown'", m.sum())
 df["original_language"] = df["original_language"].fillna("unknown").str.strip().str.lower()
 
 # ------------------------------------------------------------------ 10. profit and ROI
-df["profit"] = df["revenue"] - df["budget"]
-df["roi"] = df["revenue"] / df["budget"]
-n_profit = df["profit"].notna().sum()
+df["profit_usd"] = df["revenue"] - df["budget"]
+# Standard financial ROI: net profit divided by budget (0 = break-even, negative = flop)
+df["roi"] = (df["revenue"] - df["budget"]) / df["budget"]
+n_profit = df["profit_usd"].notna().sum()
 record("Profit and ROI need both budget and revenue",
-       "Calculated profit = revenue - budget and roi = revenue / budget only where both exist", n_profit)
+       "Calculated profit_usd = revenue - budget and roi = (revenue - budget) / budget where both exist", n_profit)
 
 # ------------------------------------------------------------------ 11. genres
 def parse_genres(text):
@@ -147,10 +148,10 @@ movie_genres = (df[["id", "genre_list"]].explode("genre_list")
                   .rename(columns={"id": "movie_id", "genre_list": "genre"}))
 
 # ------------------------------------------------------------------ 12. save
-movies_clean = df[["id", "title", "release_date", "release_year", "original_language", "runtime",
-                   "budget", "revenue", "profit", "roi", "vote_average", "vote_count",
-                   "reliable_rating"]].rename(columns={"id": "movie_id", "vote_average": "rating",
-                                                       "vote_count": "votes"})
+df["status"] = df["status"].str.strip().str.lower()
+movies_clean = df[["id", "title", "budget", "revenue", "release_date", "runtime",
+                   "original_language", "status", "vote_average", "vote_count",
+                   "release_year", "reliable_rating", "profit_usd", "roi"]]
 movies_clean.to_csv(CLEAN / "movies_clean.csv", index=False)
 movie_genres.to_csv(CLEAN / "movie_genres.csv", index=False)
 
