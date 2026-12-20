@@ -401,7 +401,62 @@ with tab_overview:
         )
 
 with tab_financials:
-    st.info("Financial & seasonality insights will be shown here.")
+    # -----------------------------------------------------
+    # Budget vs. Revenue scatter plot
+    # -----------------------------------------------------
+    st.subheader("Budget vs. Box-Office Revenue")
+
+    fin_df = filtered.dropna(subset=["budget", "revenue"]).copy()
+    if not fin_df.empty:
+        use_log = st.checkbox("Use log scale", value=True, key="fin_log_scale")
+        fin_df["outcome"] = fin_df["profit_usd"].apply(
+            lambda p: "Profitable" if p > 0 else ("Break-even" if p == 0 else "Flop")
+        )
+        fig_scatter = px.scatter(
+            fin_df,
+            x="budget",
+            y="revenue",
+            color="outcome",
+            color_discrete_map={
+                "Profitable": "#2E86AB",
+                "Break-even": "#7F7F7F",
+                "Flop": "#C0392B",
+            },
+            hover_name="title",
+            hover_data={
+                "release_year": True,
+                "budget": ":,.0f",
+                "revenue": ":,.0f",
+                "profit_usd": ":,.0f",
+                "roi": ":.2f",
+            },
+            log_x=use_log,
+            log_y=use_log,
+            labels={
+                "budget": "Budget (USD)",
+                "revenue": "Revenue (USD)",
+                "outcome": "Outcome",
+            },
+            title="Production budget vs. revenue (colored by profitability)",
+            opacity=0.65,
+        )
+        min_val = float(min(fin_df["budget"].min(), fin_df["revenue"].min()))
+        max_val = float(max(fin_df["budget"].max(), fin_df["revenue"].max()))
+        fig_scatter.add_shape(
+            type="line",
+            x0=min_val,
+            y0=min_val,
+            x1=max_val,
+            y1=max_val,
+            line={"color": "gray", "dash": "dash", "width": 1},
+        )
+        st.plotly_chart(fig_scatter, width="stretch")
+        st.caption(
+            "Points above the dashed line recovered their production budget; "
+            "points below did not (marketing costs are excluded)."
+        )
+    else:
+        st.info("No movies with both budget and revenue match the current filters.")
 
 with tab_genres:
     st.info("Genre risk & language performance insights will be shown here.")
