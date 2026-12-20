@@ -198,6 +198,31 @@ else:
 st.sidebar.markdown("---")
 st.sidebar.caption("Clear a filter's selection or use its full range to see all records.")
 
+def format_money(value) -> str:
+    """Format large USD figures compactly so KPI tiles never truncate."""
+    if pd.isna(value):
+        return "N/A"
+    sign = "-" if value < 0 else ""
+    abs_val = abs(float(value))
+    if abs_val >= 1e9:
+        return f"{sign}${abs_val / 1e9:,.1f}B"
+    if abs_val >= 1e6:
+        return f"{sign}${abs_val / 1e6:,.1f}M"
+    if abs_val >= 1e3:
+        return f"{sign}${abs_val / 1e3:,.1f}K"
+    return f"{sign}${abs_val:,.0f}"
+
+
+MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+LANG_NAMES = {
+    "en": "English", "fr": "French", "hi": "Hindi", "ru": "Russian",
+    "es": "Spanish", "ja": "Japanese", "it": "Italian", "de": "German",
+    "ko": "Korean", "zh": "Chinese", "cn": "Cantonese", "ta": "Tamil",
+    "pt": "Portuguese", "sv": "Swedish", "nl": "Dutch", "unknown": "Unknown",
+}
+
+
 # ---------------------------------------------------------
 # KPI tiles
 # ---------------------------------------------------------
@@ -222,11 +247,13 @@ kpi2.metric(
 )
 kpi3.metric(
     "Total box-office revenue",
-    f"${total_revenue:,.0f}" if pd.notna(total_revenue) else "N/A",
+    format_money(total_revenue),
+    help=f"${total_revenue:,.0f}" if pd.notna(total_revenue) else None,
 )
 kpi4.metric(
     "Total profit",
-    f"${total_profit:,.0f}" if pd.notna(total_profit) else "N/A",
+    format_money(total_profit),
+    help=f"${total_profit:,.0f}" if pd.notna(total_profit) else None,
 )
 
 st.caption(
@@ -234,144 +261,159 @@ st.caption(
     "(cleaned project data in data/clean/)."
 )
 
-st.markdown("---")
-
 if filtered.empty:
     st.warning("No movies match the selected filters. Change or clear the sidebar filters.")
     st.stop()
 
 # ---------------------------------------------------------
-# Chart 1: Average revenue by genre
+# Dashboard tabs
 # ---------------------------------------------------------
-st.subheader("1. Average Box-Office Revenue by Genre")
+tab_overview, tab_financials, tab_genres, tab_explorer = st.tabs([
+    "Overview",
+    "Financials & Seasonality",
+    "Genres & Languages",
+    "Movie Explorer",
+])
 
-if not movie_genres.empty and "revenue" in filtered.columns:
-    chart_genres = movie_genres[
-        movie_genres["movie_id"].isin(filtered["id"])
-    ].merge(
-        filtered[["id", "revenue"]],
-        left_on="movie_id",
-        right_on="id",
-        how="inner",
-    )
+with tab_overview:
+    # -----------------------------------------------------
+    # Chart 1: Average revenue by genre
+    # -----------------------------------------------------
+    st.subheader("1. Average Box-Office Revenue by Genre")
 
-    genre_revenue = (
-        chart_genres.groupby("genre", as_index=False)
-        .agg(
-            average_revenue=("revenue", "mean"),
-            movie_count=("movie_id", "nunique"),
+    if not movie_genres.empty and "revenue" in filtered.columns:
+        chart_genres = movie_genres[
+            movie_genres["movie_id"].isin(filtered["id"])
+        ].merge(
+            filtered[["id", "revenue"]],
+            left_on="movie_id",
+            right_on="id",
+            how="inner",
         )
-        .dropna(subset=["average_revenue"])
-        .sort_values("average_revenue", ascending=False)
-        .head(12)
-    )
 
-    if not genre_revenue.empty:
-        fig_genre = px.bar(
-            genre_revenue.sort_values("average_revenue"),
-            x="average_revenue",
-            y="genre",
+        genre_revenue = (
+            chart_genres.groupby("genre", as_index=False)
+            .agg(
+                average_revenue=("revenue", "mean"),
+                movie_count=("movie_id", "nunique"),
+            )
+            .dropna(subset=["average_revenue"])
+            .sort_values("average_revenue", ascending=False)
+            .head(12)
+        )
+
+        if not genre_revenue.empty:
+            fig_genre = px.bar(
+                genre_revenue.sort_values("average_revenue"),
+                x="average_revenue",
+                y="genre",
+                orientation="h",
+                hover_data={"movie_count": True, "average_revenue": ":,.0f"},
+                labels={
+                    "average_revenue": "Average revenue (USD)",
+                    "genre": "Genre",
+                    "movie_count": "Movies",
+                },
+                title="Top genres by average revenue",
+            )
+            st.plotly_chart(fig_genre, width="stretch")
+            st.caption(
+                "Genre groups overlap: a movie with multiple genres appears in each "
+                "of its genre groups. Do not add genre-level counts or revenues together."
+            )
+        else:
+            st.info("There are no valid revenue values for the selected movies.")
+    else:
+        st.info("Genre chart requires movie_genres.csv and a revenue column.")
+
+    # -----------------------------------------------------
+    # Chart 2: Average rating by release year
+    # -----------------------------------------------------
+    st.subheader("2. Average Audience Rating by Release Year")
+
+    if {"release_year", "vote_average"}.issubset(filtered.columns):
+        yearly_ratings = (
+            filtered.dropna(subset=["release_year", "vote_average"])
+            .groupby("release_year", as_index=False)
+            .agg(
+                average_rating=("vote_average", "mean"),
+                movie_count=("id", "nunique"),
+            )
+            .sort_values("release_year")
+        )
+
+        if not yearly_ratings.empty:
+            yearly_ratings["release_year"] = yearly_ratings["release_year"].astype(int)
+            fig_year = px.line(
+                yearly_ratings,
+                x="release_year",
+                y="average_rating",
+                markers=True,
+                hover_data={"movie_count": True, "average_rating": ":.2f"},
+                labels={
+                    "release_year": "Release year",
+                    "average_rating": "Average rating",
+                    "movie_count": "Movies",
+                },
+                title="Average rating over time",
+            )
+            fig_year.update_yaxes(range=[0, 10])
+            st.plotly_chart(fig_year, width="stretch")
+        else:
+            st.info("No rating and release-year values are available for this selection.")
+    else:
+        st.info("Yearly rating chart requires release_year and vote_average columns.")
+
+    # -----------------------------------------------------
+    # Chart 3: Top 10 movies by profit
+    # -----------------------------------------------------
+    st.subheader("3. Top 10 Movies by Profit")
+
+    profit_data = filtered.dropna(subset=["profit_usd"]).copy()
+    if not profit_data.empty:
+        top_movies = (
+            profit_data.sort_values("profit_usd", ascending=False)
+            .head(10)
+            .sort_values("profit_usd", ascending=True)
+        )
+
+        fig_profit = px.bar(
+            top_movies,
+            x="profit_usd",
+            y="title",
             orientation="h",
-            hover_data={"movie_count": True, "average_revenue": ":,.0f"},
-            labels={
-                "average_revenue": "Average revenue (USD)",
-                "genre": "Genre",
-                "movie_count": "Movies",
+            hover_data={
+                "budget": ":,.0f" if "budget" in top_movies.columns else False,
+                "revenue": ":,.0f" if "revenue" in top_movies.columns else False,
+                "profit_usd": ":,.0f",
             },
-            title="Top genres by average revenue",
-        )
-        st.plotly_chart(fig_genre, use_container_width=True)
-        st.caption(
-            "Genre groups overlap: a movie with multiple genres appears in each "
-            "of its genre groups. Do not add genre-level counts or revenues together."
-        )
-    else:
-        st.info("There are no valid revenue values for the selected movies.")
-else:
-    st.info("Genre chart requires movie_genres.csv and a revenue column.")
-
-# ---------------------------------------------------------
-# Chart 2: Average rating by release year
-# ---------------------------------------------------------
-st.subheader("2. Average Audience Rating by Release Year")
-
-if {"release_year", "vote_average"}.issubset(filtered.columns):
-    yearly_ratings = (
-        filtered.dropna(subset=["release_year", "vote_average"])
-        .groupby("release_year", as_index=False)
-        .agg(
-            average_rating=("vote_average", "mean"),
-            movie_count=("id", "nunique"),
-        )
-        .sort_values("release_year")
-    )
-
-    if not yearly_ratings.empty:
-        yearly_ratings["release_year"] = yearly_ratings["release_year"].astype(int)
-        fig_year = px.line(
-            yearly_ratings,
-            x="release_year",
-            y="average_rating",
-            markers=True,
-            hover_data={"movie_count": True, "average_rating": ":.2f"},
             labels={
-                "release_year": "Release year",
-                "average_rating": "Average rating",
-                "movie_count": "Movies",
+                "profit_usd": "Profit (USD)",
+                "title": "Movie",
             },
-            title="Average rating over time",
+            title="Highest-profit movies in the filtered selection",
         )
-        fig_year.update_yaxes(range=[0, 10])
-        st.plotly_chart(fig_year, use_container_width=True)
+        st.plotly_chart(fig_profit, width="stretch")
     else:
-        st.info("No rating and release-year values are available for this selection.")
-else:
-    st.info("Yearly rating chart requires release_year and vote_average columns.")
+        st.info(
+            "Profit chart is unavailable because no selected movies have a valid "
+            "profit value (both budget and revenue are needed)."
+        )
 
-# ---------------------------------------------------------
-# Chart 3: Top 10 movies by profit
-# ---------------------------------------------------------
-st.subheader("3. Top 10 Movies by Profit")
+with tab_financials:
+    st.info("Financial & seasonality insights will be shown here.")
 
-profit_data = filtered.dropna(subset=["profit_usd"]).copy()
-if not profit_data.empty:
-    top_movies = (
-        profit_data.sort_values("profit_usd", ascending=False)
-        .head(10)
-        .sort_values("profit_usd", ascending=True)
-    )
+with tab_genres:
+    st.info("Genre risk & language performance insights will be shown here.")
 
-    fig_profit = px.bar(
-        top_movies,
-        x="profit_usd",
-        y="title",
-        orientation="h",
-        hover_data={
-            "budget": ":,.0f" if "budget" in top_movies.columns else False,
-            "revenue": ":,.0f" if "revenue" in top_movies.columns else False,
-            "profit_usd": ":,.0f",
-        },
-        labels={
-            "profit_usd": "Profit (USD)",
-            "title": "Movie",
-        },
-        title="Highest-profit movies in the filtered selection",
-    )
-    st.plotly_chart(fig_profit, use_container_width=True)
-else:
-    st.info(
-        "Profit chart is unavailable because no selected movies have a valid "
-        "profit value (both budget and revenue are needed)."
-    )
-
-# ---------------------------------------------------------
-# Data table
-# ---------------------------------------------------------
-with st.expander("View filtered movie records"):
+with tab_explorer:
+    # -----------------------------------------------------
+    # Data table
+    # -----------------------------------------------------
     display_columns = [
         column for column in [
-            "id", "title", "release_year", "vote_average",
-            "budget", "revenue", "profit_usd", "roi"
+            "id", "title", "release_year", "original_language",
+            "vote_average", "vote_count", "budget", "revenue", "profit_usd", "roi"
         ]
         if column in filtered.columns
     ]
@@ -379,7 +421,7 @@ with st.expander("View filtered movie records"):
         filtered[display_columns].sort_values(
             "release_year", ascending=False, na_position="last"
         ),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
