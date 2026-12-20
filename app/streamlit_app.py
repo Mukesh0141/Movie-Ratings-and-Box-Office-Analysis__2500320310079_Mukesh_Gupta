@@ -458,6 +458,49 @@ with tab_financials:
     else:
         st.info("No movies with both budget and revenue match the current filters.")
 
+    # -----------------------------------------------------
+    # Monthly release seasonality chart
+    # -----------------------------------------------------
+    st.subheader("Average Revenue by Release Month")
+
+    if {"release_date", "revenue"}.issubset(filtered.columns):
+        month_df = filtered.dropna(subset=["release_date", "revenue"]).copy()
+        month_df["release_month"] = pd.to_datetime(
+            month_df["release_date"], errors="coerce"
+        ).dt.month
+        monthly = (
+            month_df.dropna(subset=["release_month"])
+            .groupby("release_month", as_index=False)
+            .agg(
+                average_revenue=("revenue", "mean"),
+                movie_count=("id", "nunique"),
+            )
+            .sort_values("release_month")
+        )
+        if not monthly.empty:
+            monthly["month_name"] = monthly["release_month"].astype(int).map(
+                lambda m: MONTH_NAMES[m - 1]
+            )
+            fig_month = px.line(
+                monthly,
+                x="month_name",
+                y="average_revenue",
+                markers=True,
+                hover_data={"movie_count": True, "average_revenue": ":,.0f"},
+                labels={
+                    "month_name": "Release month (all years combined)",
+                    "average_revenue": "Average revenue (USD)",
+                    "movie_count": "Movies",
+                },
+                title="Box-office seasonality by calendar release month",
+            )
+            fig_month.update_xaxes(categoryorder="array", categoryarray=MONTH_NAMES)
+            st.plotly_chart(fig_month, width="stretch")
+        else:
+            st.info("No valid release dates and revenues match the current filters.")
+    else:
+        st.info("Seasonality chart requires release_date and revenue columns.")
+
 with tab_genres:
     st.info("Genre risk & language performance insights will be shown here.")
 
