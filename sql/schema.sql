@@ -45,7 +45,7 @@ CREATE TABLE fact_movie_performance (
     budget_usd       INTEGER CHECK (budget_usd  IS NULL OR budget_usd  >= 1000),
     revenue_usd      INTEGER CHECK (revenue_usd IS NULL OR revenue_usd >= 1000),
     profit_usd       INTEGER,
-    roi              REAL    CHECK (roi IS NULL OR roi >= 0),
+    roi              REAL    CHECK (roi IS NULL OR roi >= -1),
     rating           REAL    CHECK (rating IS NULL OR rating BETWEEN 0 AND 10),
     votes            INTEGER NOT NULL DEFAULT 0 CHECK (votes >= 0),
     reliable_rating  INTEGER NOT NULL DEFAULT 0 CHECK (reliable_rating IN (0, 1)),
