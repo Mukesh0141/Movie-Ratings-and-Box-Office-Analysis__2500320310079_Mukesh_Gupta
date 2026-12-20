@@ -56,29 +56,29 @@ genres = pd.read_csv(CLEAN / "movie_genres.csv")
 movies["release_month"] = movies["release_date"].dt.month
 reliable = movies[movies["reliable_rating"]]
 with_revenue = movies.dropna(subset=["revenue"])
-with_profit = movies.dropna(subset=["profit"])
-mg = genres.merge(movies, on="movie_id")           # one row per movie AND genre
+with_profit = movies.dropna(subset=["profit_usd"])
+mg = genres.merge(movies, left_on="movie_id", right_on="id")  # one row per movie AND genre
 
 # ---------------------------------------------------------------- KPIs
 by_genre_rev = mg.dropna(subset=["revenue"]).groupby("genre")["revenue"].mean()
-by_genre_rating = mg[mg["reliable_rating"]].groupby("genre")["rating"].agg(["mean", "count"])
+by_genre_rating = mg[mg["reliable_rating"]].groupby("genre")["vote_average"].agg(["mean", "count"])
 by_genre_rating = by_genre_rating[by_genre_rating["count"] >= MIN_MOVIES_GENRE]
 by_month = with_revenue.groupby("release_month")["revenue"].mean()
-top_profit = with_profit.nlargest(1, "profit").iloc[0]
+top_profit = with_profit.nlargest(1, "profit_usd").iloc[0]
 
 kpis = {
     "total_movies": int(len(movies)),
     "movies_with_revenue": int(len(with_revenue)),
     "movies_with_profit": int(len(with_profit)),
     "total_revenue_usd": float(with_revenue["revenue"].sum()),
-    "avg_rating": round(float(reliable["rating"].mean()), 2),
+    "avg_rating": round(float(reliable["vote_average"].mean()), 2),
     "avg_revenue_usd": round(float(with_revenue["revenue"].mean()), 0),
-    "avg_profit_usd": round(float(with_profit["profit"].mean()), 0),
+    "avg_profit_usd": round(float(with_profit["profit_usd"].mean()), 0),
     "median_roi": round(float(with_profit["roi"].median()), 2),
-    "pct_movies_profitable": round(float((with_profit["profit"] > 0).mean() * 100), 1),
-    "pct_movies_flop": round(float((with_profit["profit"] < 0).mean() * 100), 1),
+    "pct_movies_profitable": round(float((with_profit["profit_usd"] > 0).mean() * 100), 1),
+    "pct_movies_flop": round(float((with_profit["profit_usd"] < 0).mean() * 100), 1),
     # correlation uses Spearman (rank based) because revenue is very skewed
-    "corr_rating_vs_revenue": round(float(reliable.dropna(subset=["revenue"])[["rating", "revenue"]]
+    "corr_rating_vs_revenue": round(float(reliable.dropna(subset=["revenue"])[["vote_average", "revenue"]]
                                           .corr(method="spearman").iloc[0, 1]), 3),
     "corr_budget_vs_revenue": round(float(with_profit[["budget", "revenue"]]
                                           .corr(method="spearman").iloc[0, 1]), 3),
@@ -86,7 +86,7 @@ kpis = {
     "top_genre_by_avg_rating": str(by_genre_rating["mean"].idxmax()),
     "best_release_month_by_avg_revenue": MONTHS[int(by_month.idxmax()) - 1],
     "top_profit_movie": str(top_profit["title"]),
-    "top_profit_usd": float(top_profit["profit"]),
+    "top_profit_usd": float(top_profit["profit_usd"]),
 }
 with open(REPORTS / "kpis.json", "w", encoding="utf-8") as f:
     json.dump(kpis, f, indent=2)
@@ -112,7 +112,7 @@ fig.savefig(CHARTS / "01_monthly_trend.png", dpi=150)
 plt.close(fig)
 
 # ---------------------------------------------------------------- chart 2: by region (language proxy)
-reg = with_revenue.groupby("original_language").agg(movies=("movie_id", "count"),
+reg = with_revenue.groupby("original_language").agg(movies=("id", "count"),
                                                      avg_revenue=("revenue", "mean"))
 reg = reg[reg["movies"] >= MIN_MOVIES_REGION].sort_values("avg_revenue")
 labels = [f"{LANG_NAMES.get(c, c)} (n={int(n)})" for c, n in zip(reg.index, reg["movies"])]
@@ -144,7 +144,7 @@ fig.savefig(CHARTS / "03_by_category.png", dpi=150)
 plt.close(fig)
 
 # ---------------------------------------------------------------- chart 4: problem area (flop rate by genre)
-flop = (mg.dropna(subset=["profit"]).assign(flop=lambda d: d["profit"] < 0)
+flop = (mg.dropna(subset=["profit_usd"]).assign(flop=lambda d: d["profit_usd"] < 0)
           .groupby("genre").agg(movies=("movie_id", "nunique"), flop_pct=("flop", "mean")))
 flop = flop[flop["movies"] >= MIN_MOVIES_GENRE].sort_values("flop_pct")
 flop["flop_pct"] *= 100
