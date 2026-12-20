@@ -5,3 +5,7 @@ test_03_no_missing_required_fields,PASS,missing/blank required values: 0
 test_04_valid_value_ranges,PASS,all available values are within valid ranges
 test_05_python_revenue_total_equals_sql_revenue_total,PASS,Python=509333453449.00; SQL=509333453449.00
 test_06_every_fact_row_has_matching_movie_dimension,PASS,unmatched fact rows: 0
+test_07_sqlite_foreign_key_integrity,PASS,foreign-key violations: 0
+test_08_reliable_rating_rule_consistent,PASS,mismatched reliable_rating rows: 0
+test_09_profit_and_roi_formulas_consistent,PASS,bad_profit=0; bad_csv_roi=0; bad_sql_roi=0
+test_10_raw_equals_clean_plus_rejected,PASS,raw=45466; clean=44985; rejected=481

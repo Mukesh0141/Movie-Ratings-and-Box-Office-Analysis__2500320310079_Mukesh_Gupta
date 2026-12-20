@@ -8,8 +8,10 @@ import pandas as pd
 # Project folders
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
+RAW_CSV = PROJECT_ROOT / "data" / "raw" / "movies_metadata.csv"
 MOVIES_CSV = PROJECT_ROOT / "data" / "clean" / "movies_clean.csv"
 GENRES_CSV = PROJECT_ROOT / "data" / "clean" / "movie_genres.csv"
+REJECTED_CSV = PROJECT_ROOT / "data" / "clean" / "rejected_rows.csv"
 DB_PATH = PROJECT_ROOT / "data" / "movies.db"
 REPORT_PATH = PROJECT_ROOT / "reports" / "test_results.csv"
 
@@ -52,7 +54,7 @@ def main():
         )
         REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
         pd.DataFrame(results).to_csv(REPORT_PATH, index=False)
-        return
+        sys.exit(1)
 
     # Test 1: Check duplicate movie IDs.
     duplicate_ids = int(movies["id"].duplicated().sum())
@@ -226,6 +228,84 @@ def main():
             False,
             str(exc)
         )
+
+    # Test 7: SQLite foreign-key integrity check across all tables.
+    try:
+        cursor.execute("PRAGMA foreign_key_check")
+        fk_violations = cursor.fetchall()
+        record_test(
+            "test_07_sqlite_foreign_key_integrity",
+            len(fk_violations) == 0,
+            f"foreign-key violations: {len(fk_violations)}"
+        )
+    except Exception as exc:
+        record_test("test_07_sqlite_foreign_key_integrity", False, str(exc))
+
+    # Test 8: reliable_rating rule matches votes >= 10 and non-null rating.
+    try:
+        reliable_flag = movies["reliable_rating"].astype(str).str.lower().isin(["true", "1"])
+        expected_reliable = (
+            pd.to_numeric(movies["vote_count"], errors="coerce").ge(10)
+            & pd.to_numeric(movies["vote_average"], errors="coerce").notna()
+        )
+        mismatches = int((reliable_flag != expected_reliable).sum())
+        record_test(
+            "test_08_reliable_rating_rule_consistent",
+            mismatches == 0,
+            f"mismatched reliable_rating rows: {mismatches}"
+        )
+    except Exception as exc:
+        record_test("test_08_reliable_rating_rule_consistent", False, str(exc))
+
+    # Test 9: Profit and ROI formulas are consistent in CSV and SQLite.
+    try:
+        both = movies.dropna(subset=["budget", "revenue"]).copy()
+        expected_profit = both["revenue"] - both["budget"]
+        expected_roi = (both["revenue"] - both["budget"]) / both["budget"]
+        bad_profit = int((both["profit_usd"] - expected_profit).abs().gt(0.01).sum())
+        bad_roi = int((both["roi"] - expected_roi).abs().gt(1e-6).sum())
+
+        cursor.execute(
+            """
+            SELECT COUNT(*)
+            FROM fact_movie_performance
+            WHERE budget_usd IS NOT NULL
+              AND revenue_usd IS NOT NULL
+              AND ABS(roi - (CAST(revenue_usd - budget_usd AS REAL) / budget_usd)) > 1e-6
+            """
+        )
+        bad_sql_roi = int(cursor.fetchone()[0])
+
+        total_formula_errors = bad_profit + bad_roi + bad_sql_roi
+        record_test(
+            "test_09_profit_and_roi_formulas_consistent",
+            total_formula_errors == 0,
+            f"bad_profit={bad_profit}; bad_csv_roi={bad_roi}; bad_sql_roi={bad_sql_roi}"
+        )
+    except Exception as exc:
+        record_test("test_09_profit_and_roi_formulas_consistent", False, str(exc))
+
+    # Test 10: Raw row reconciliation (raw = clean + rejected).
+    try:
+        if RAW_CSV.exists() and REJECTED_CSV.exists():
+            # Use pandas to accurately handle embedded newlines in raw descriptions.
+            raw_rows = len(pd.read_csv(RAW_CSV, low_memory=False, dtype=str))
+            rejected_rows = len(pd.read_csv(REJECTED_CSV, low_memory=False, dtype=str))
+            clean_rows = len(movies)
+            reconciled = raw_rows == clean_rows + rejected_rows
+            record_test(
+                "test_10_raw_equals_clean_plus_rejected",
+                reconciled,
+                f"raw={raw_rows}; clean={clean_rows}; rejected={rejected_rows}"
+            )
+        else:
+            record_test(
+                "test_10_raw_equals_clean_plus_rejected",
+                False,
+                "raw or rejected CSV file missing"
+            )
+    except Exception as exc:
+        record_test("test_10_raw_equals_clean_plus_rejected", False, str(exc))
 
     conn.close()
 
