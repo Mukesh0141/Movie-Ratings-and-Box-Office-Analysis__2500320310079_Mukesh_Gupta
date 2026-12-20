@@ -618,6 +618,77 @@ with tab_genres:
 
 with tab_explorer:
     # -----------------------------------------------------
+    # Movie search and detail card
+    # -----------------------------------------------------
+    st.subheader("Search & Inspect Individual Movies")
+
+    search_query = st.text_input(
+        "Search by movie title",
+        placeholder="e.g. Toy Story, Avatar, Inception...",
+        key="movie_search_input",
+    ).strip()
+
+    explorer_df = filtered.copy()
+    if search_query:
+        explorer_df = explorer_df[
+            explorer_df["title"].str.contains(search_query, case=False, na=False)
+        ].copy()
+
+    if not explorer_df.empty:
+        preview_titles = explorer_df.sort_values(
+            "vote_count" if "vote_count" in explorer_df.columns else "title",
+            ascending=False,
+            na_position="last",
+        ).head(200)
+        option_labels = [
+            f"{row.title} ({int(row.release_year) if pd.notna(row.release_year) else 'N/A'}) — ID {row.id}"
+            for row in preview_titles.itertuples()
+        ]
+        selected_label = st.selectbox(
+            "Select a movie to inspect details (top 200 matches by vote count)",
+            options=option_labels,
+            key="movie_detail_select",
+        )
+        selected_id = selected_label.rsplit("ID ", 1)[-1]
+        detail = explorer_df[explorer_df["id"] == selected_id].iloc[0]
+
+        with st.container(border=True):
+            st.markdown(f"### {detail['title']}")
+            d1, d2, d3, d4, d5 = st.columns(5)
+            d1.metric(
+                "Release Year",
+                str(int(detail["release_year"])) if "release_year" in detail and pd.notna(detail["release_year"]) else "N/A",
+            )
+            d2.metric(
+                "Rating",
+                f"{detail['vote_average']:.1f}/10" if "vote_average" in detail and pd.notna(detail["vote_average"]) else "N/A",
+            )
+            d3.metric("Budget", format_money(detail.get("budget")))
+            d4.metric("Revenue", format_money(detail.get("revenue")))
+            d5.metric(
+                "ROI",
+                f"{detail['roi'] * 100:,.0f}%" if "roi" in detail and pd.notna(detail["roi"]) else "N/A",
+            )
+            movie_genre_list = (
+                movie_genres.loc[movie_genres["movie_id"] == selected_id, "genre"].tolist()
+                if not movie_genres.empty else []
+            )
+            lang_code = detail.get("original_language", "unknown")
+            runtime_val = detail.get("runtime")
+            runtime_text = f"{int(runtime_val)} min" if pd.notna(runtime_val) else "N/A"
+            votes_val = detail.get("vote_count")
+            votes_text = f"{int(votes_val):,}" if pd.notna(votes_val) else "N/A"
+            st.caption(
+                f"Genres: {', '.join(movie_genre_list) if movie_genre_list else 'N/A'}  |  "
+                f"Language: {LANG_NAMES.get(lang_code, lang_code)}  |  "
+                f"Runtime: {runtime_text}  |  "
+                f"Votes: {votes_text}"
+            )
+    else:
+        st.info("No movies match your search query under the current sidebar filters.")
+
+    st.markdown("---")
+    # -----------------------------------------------------
     # Data table
     # -----------------------------------------------------
     display_columns = [
@@ -625,10 +696,10 @@ with tab_explorer:
             "id", "title", "release_year", "original_language",
             "vote_average", "vote_count", "budget", "revenue", "profit_usd", "roi"
         ]
-        if column in filtered.columns
+        if column in explorer_df.columns
     ]
     st.dataframe(
-        filtered[display_columns].sort_values(
+        explorer_df[display_columns].sort_values(
             "release_year", ascending=False, na_position="last"
         ),
         width="stretch",
