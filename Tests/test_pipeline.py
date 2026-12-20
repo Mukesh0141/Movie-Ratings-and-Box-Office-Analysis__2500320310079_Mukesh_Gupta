@@ -1,4 +1,5 @@
 import sqlite3
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -237,6 +238,12 @@ def main():
     )
 
     print(f"\nTest report saved to: {REPORT_PATH}")
+
+    failed_count = sum(1 for row in results if row["result"] != "PASS")
+    if failed_count > 0:
+        print(f"Pipeline test suite FAILED ({failed_count} test(s) failed).")
+        sys.exit(1)
+    print(f"Pipeline test suite PASSED ({len(results)} test(s) passed).")
 
 
 if __name__ == "__main__":
