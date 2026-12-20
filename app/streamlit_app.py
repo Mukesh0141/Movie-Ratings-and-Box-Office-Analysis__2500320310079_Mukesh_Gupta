@@ -551,6 +551,71 @@ with tab_genres:
     else:
         st.info("Language chart requires original_language and revenue columns.")
 
+    # -----------------------------------------------------
+    # Flop rate by genre (profit < 0)
+    # -----------------------------------------------------
+    st.subheader("Flop Rate by Genre (% With Revenue Below Budget)")
+
+    if not movie_genres.empty and "profit_usd" in filtered.columns:
+        profit_filtered = filtered.dropna(subset=["profit_usd"]).copy()
+        if not profit_filtered.empty:
+            overall_flop_pct = float((profit_filtered["profit_usd"] < 0).mean() * 100)
+            genre_profit = movie_genres[
+                movie_genres["movie_id"].isin(profit_filtered["id"])
+            ].merge(
+                profit_filtered[["id", "profit_usd"]],
+                left_on="movie_id",
+                right_on="id",
+                how="inner",
+            )
+            flop_df = (
+                genre_profit.assign(is_flop=lambda d: d["profit_usd"] < 0)
+                .groupby("genre", as_index=False)
+                .agg(
+                    flop_pct=("is_flop", lambda s: float(s.mean() * 100)),
+                    movie_count=("movie_id", "nunique"),
+                )
+            )
+            flop_df = flop_df[flop_df["movie_count"] >= 30].sort_values(
+                "flop_pct", ascending=True
+            )
+            if not flop_df.empty:
+                flop_df["vs_average"] = flop_df["flop_pct"].apply(
+                    lambda v: "Above average risk" if v > overall_flop_pct else "Below average risk"
+                )
+                fig_flop = px.bar(
+                    flop_df,
+                    x="flop_pct",
+                    y="genre",
+                    color="vs_average",
+                    color_discrete_map={
+                        "Above average risk": "#C0392B",
+                        "Below average risk": "#7F7F7F",
+                    },
+                    orientation="h",
+                    hover_data={"movie_count": True, "flop_pct": ":.1f"},
+                    labels={
+                        "flop_pct": "Movies with revenue < budget (%)",
+                        "genre": "Genre",
+                        "movie_count": "Movies",
+                        "vs_average": "Risk",
+                    },
+                    title="Share of movies that lost money by genre (n >= 30)",
+                )
+                fig_flop.add_vline(
+                    x=overall_flop_pct,
+                    line_dash="dash",
+                    line_color="white",
+                    annotation_text=f"Overall: {overall_flop_pct:.1f}%",
+                )
+                st.plotly_chart(fig_flop, width="stretch")
+            else:
+                st.info("No genres have at least 30 movies with profit data for this selection.")
+        else:
+            st.info("No profit data available for the selected filters.")
+    else:
+        st.info("Flop-rate chart requires movie_genres.csv and profit data.")
+
 with tab_explorer:
     # -----------------------------------------------------
     # Data table
